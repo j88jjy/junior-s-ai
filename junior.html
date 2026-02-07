@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Q&A, Document & Image Generator</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background-color: #f4f4f4;
+  }
+  h1 {
+    text-align: center;
+  }
+  /* Tabs styles */
+  .tab {
+    overflow: hidden;
+    border-bottom: 1px solid #ccc;
+    margin-top: 20px;
+  }
+  .tab button {
+    background-color: inherit;
+    float: left;
+    border: none;
+    outline: none;
+    cursor: pointer;
+    padding: 14px 16px;
+    transition: 0.3s;
+    font-size: 17px;
+  }
+  .tab button:hover {
+    background-color: #ddd;
+  }
+  .tab button.active {
+    background-color: #ccc;
+  }
+  /* Content sections */
+  .tabcontent {
+    display: none;
+    padding: 20px 0;
+  }
+  textarea, input[type="text"], input[type="file"] {
+    width: 100%;
+    padding: 10px;
+    font-size: 16px;
+    margin-top: 10px;
+  }
+  button {
+    padding: 10px 20px;
+    font-size: 16px;
+    margin-top: 10px;
+    cursor: pointer;
+  }
+  #loading {
+    display: none;
+    text-align: center;
+    margin-top: 20px;
+  }
+  #resultContainer {
+    margin-top: 20px;
+    background: #fff;
+    padding: 15px;
+    border-radius: 8px;
+    min-height: 50px;
+    white-space: pre-wrap;
+  }
+  /* Image display */
+  #imageResult {
+    margin-top: 20px;
+    text-align: center;
+  }
+  #imageResult img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+
+<h1>AI Q&A, Document Analysis & Image Generator</h1>
+
+<!-- Tabs for switching modes -->
+<div class="tab">
+  <button class="tablinks" onclick="openTab(event, 'QandA')" id="defaultOpen">Q&A</button>
+  <button class="tablinks" onclick="openTab(event, 'Document')">Document Analysis</button>
+  <button class="tablinks" onclick="openTab(event, 'Image')">Image Generator</button>
+</div>
+
+<!-- Q&A Mode -->
+<div id="QandA" class="tabcontent">
+  <h2>Ask the AI a Question</h2>
+  <input type="text" id="questionInput" placeholder="Type your question here..." />
+  <button id="askBtn">Ask</button>
+  <div id="loadingQA">Thinking...</div>
+  <div id="answerContainer"></div>
+</div>
+
+<!-- Document Analysis Mode -->
+<div id="Document" class="tabcontent">
+  <h2>Upload or Enter Text for Analysis</h2>
+  <label for="textInput">Enter Text:</label>
+  <textarea id="textInput" rows="6" placeholder="Type your text here..."></textarea>
+  <label for="fileInput">Or Upload a Text Document (.txt):</label>
+  <input type="file" id="fileInput" accept=".txt" />
+  <button id="processBtn">Process Text</button>
+  <div id="loadingDoc">Processing...</div>
+  <div id="resultContainer"></div>
+</div>
+
+<!-- Image Generation Mode -->
+<div id="Image" class="tabcontent">
+  <h2>Generate an Image</h2>
+  <input type="text" id="imagePrompt" placeholder="Describe the image you want..." />
+  <button id="generateImgBtn">Generate Image</button>
+  <div id="loadingImg">Generating image...</div>
+  <div id="imageResult"></div>
+</div>
+
+<script>
+  // Your Hugging Face API token
+  const apiKey = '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';
+
+  // Tab functionality
+  function openTab(evt, tabName) {
+    const tabcontent = document.getElementsByClassName("tabcontent");
+    for (let i=0; i<tabcontent.length; i++) {
+      tabcontent[i].style.display = "none";
+    }
+    const tablinks = document.getElementsByClassName("tablinks");
+    for (let i=0; i<tablinks.length; i++) {
+      tablinks[i].className = tablinks[i].className.replace(" active", "");
+    }
+    document.getElementById(tabName).style.display = "block";
+    evt.currentTarget.className += " active";
+  }
+  document.getElementById("defaultOpen").click();
+
+  // Variables for document mode
+  let uploadedText = '';
+
+  document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+  document.getElementById('processBtn').addEventListener('click', processDocument);
+
+  function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        uploadedText = e.target.result;
+        document.getElementById('textInput').value = uploadedText;
+      };
+      reader.readAsText(file);
+    }
+  }
+
+  // Q&A Functionality using Hugging Face
+  document.getElementById('askBtn').addEventListener('click', askQuestion);
+
+  async function askQuestion() {
+    const question = document.getElementById('questionInput').value.trim();
+    if (!question) {
+      alert('Please type a question.');
+      return;
+    }
+
+    document.getElementById('loadingQA').style.display = 'block';
+    document.getElementById('answerContainer').innerHTML = '';
+
+    const modelUrl = 'https://api-inference.huggingface.co/models/deepset/roberta-base-squad2';
+
+    try {
+      const response = await fetch(modelUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + apiKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ inputs: question })
+      });
+      const data = await response.json();
+
+      if (data && data.answer) {
+        document.getElementById('answerContainer').innerText = data.answer;
+      } else if (data && data.answers && data.answers.length > 0) {
+        // Some models return 'answers' array
+        document.getElementById('answerContainer').innerText = data.answers[0].answer;
+      } else {
+        document.getElementById('answerContainer').innerText = 'No answer received.';
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error getting answer.');
+    } finally {
+      document.getElementById('loadingQA').style.display = 'none';
+    }
+  }
+
+  // Document Analysis using Hugging Face (summarization)
+  async function processDocument() {
+    let text = document.getElementById('textInput').value.trim();
+    if (!text) {
+      alert('Please enter or upload some text.');
+      return;
+    }
+
+    document.getElementById('loadingDoc').style.display = 'block';
+    document.getElementById('resultContainer').innerHTML = '';
+
+    const modelUrl = 'https://api-inference.huggingface.co/models/facebook/bart-large-cnn';
+
+    try {
+      const response = await fetch(modelUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + apiKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ inputs: text })
+      });
+      const data = await response.json();
+
+      if (data && data.summary) {
+        document.getElementById('resultContainer').innerText = data.summary;
+      } else if (data && data[0] && data[0].summary_text) {
+        document.getElementById('resultContainer').innerText = data[0].summary_text;
+      } else {
+        document.getElementById('resultContainer').innerText = 'No response.';
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error processing text.');
+    } finally {
+      document.getElementById('loadingDoc').style.display = 'none';
+    }
+  }
+
+  // Image Generation using Hugging Face Diffusers (if available)
+  document.getElementById('generateImgBtn').addEventListener('click', generateImage);
+
+  async function generateImage() {
+    const promptText = document.getElementById('imagePrompt').value.trim();
+    if (!promptText) {
+      alert('Please describe the image you want.');
+      return;
+    }
+
+    document.getElementById('loadingImg').style.display = 'block';
+    document.getElementById('imageResult').innerHTML = '';
+
+    // Example: Using a Stable Diffusion model (if available via API)
+    const modelUrl = 'https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-2';
+
+    try {
+      const response = await fetch(modelUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + apiKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          inputs: promptText,
+          options: { wait_for_model: true }
+        })
+      });
+
+      const data = await response.json();
+
+      if (data && data.url) {
+        document.getElementById('imageResult').innerHTML = `<img src="${data.url}" alt="Generated Image" />`;
+      } else if (data && data.data && data.data.length > 0 && data.data[0].url) {
+        document.getElementById('imageResult').innerHTML = `<img src="${data.data[0].url}" alt="Generated Image" />`;
+      } else {
+        document.getElementById('imageResult').innerText = 'No image generated.';
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error generating image.');
+    } finally {
+      document.getElementById('loadingImg').style.display = 'none';
+    }
+  }
+
+</script>
+
+</body>
+</html>
